@@ -35,6 +35,30 @@ export default function AppLayout() {
     navigate('/');
   };
 
+  const homePath = isAuthenticated
+    ? isInstitution
+      ? '/shelter-dashboard'
+      : '/inicio'
+    : '/';
+
+  const accountPath = isAuthenticated
+    ? isInstitution
+      ? '/shelter-dashboard'
+      : '/profile'
+    : '/login';
+
+  const mobileTabItems = [
+    { to: homePath, label: 'Inicio', icon: '🏠' },
+    { to: '/lost', label: 'Perdí', icon: '🔍' },
+    { to: '/found', label: 'Encontré', icon: '🐾' },
+    { to: '/location', label: 'Mapa', icon: '📍' },
+    {
+      to: accountPath,
+      label: isAuthenticated ? (isInstitution ? 'Refugio' : 'Perfil') : 'Ingresar',
+      icon: isAuthenticated ? (user?.avatar || '👤') : '🔑',
+    },
+  ];
+
   const themeVars = {
     ['--color-background' as any]: theme === 'dark' ? '#111827' : '#FFFBF5',
     ['--color-foreground' as any]: theme === 'dark' ? '#F9FAFB' : '#1C1008',
@@ -55,7 +79,7 @@ export default function AppLayout() {
 
   return (
     <div
-      className="min-h-screen flex flex-col transition-colors duration-300"
+      className="min-h-screen flex flex-col transition-colors duration-300 pb-16 md:pb-0"
       style={{
         ...themeVars,
         backgroundColor: 'var(--color-background)',
@@ -64,18 +88,24 @@ export default function AppLayout() {
       }}
     >
       {/* Header */}
-      <header className="sticky top-0 z-50 border-b" style={{ backgroundColor: 'var(--color-card)', borderColor: 'var(--color-border)' }}>
+      <header
+        className="sticky top-0 z-50 border-b"
+        style={{ backgroundColor: 'var(--color-card)', borderColor: 'var(--color-border)' }}
+      >
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between">
-          <Link to={isAuthenticated ? '/inicio' : '/'} className="flex items-center gap-2">
-            <img src="/logo.png" alt="Search Animal" className="h-30 w-30 object-contain" />
-            <span className="text-xl font-bold" style={{ fontFamily: 'var(--font-display)', color: 'var(--color-primary)' }}>
+          <Link to={homePath} className="flex items-center gap-2">
+            <img src="/logo.png" alt="Search Animal" className="h-12 w-12 md:h-14 md:w-14 object-contain" />
+            <span
+              className="text-lg md:text-xl font-bold"
+              style={{ fontFamily: 'var(--font-display)', color: 'var(--color-primary)' }}
+            >
               Search Animal
             </span>
           </Link>
 
-          {/* Desktop nav */}
+          {/* Desktop nav (intacto) */}
           <nav className="hidden md:flex items-center gap-1">
-            {navItems.map(item => (
+            {navItems.map((item) => (
               <Link
                 key={item.to}
                 to={item.to}
@@ -99,7 +129,10 @@ export default function AppLayout() {
               }}
               aria-label="Cambiar tema claro/oscuro"
             >
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-[10px] shadow-sm" style={{ color: '#f59e0b' }}>
+              <span
+                className="flex h-5 w-5 items-center justify-center rounded-full bg-white text-[10px] shadow-sm"
+                style={{ color: '#f59e0b' }}
+              >
                 {theme === 'dark' ? '☀' : '☾'}
               </span>
               <span>{theme === 'dark' ? 'Claro' : 'Oscuro'}</span>
@@ -132,78 +165,72 @@ export default function AppLayout() {
             ) : null}
           </nav>
 
-          {/* Mobile burger */}
-          <button
-            className="md:hidden p-2 rounded-lg"
-            onClick={() => setMenuOpen(!menuOpen)}
-            style={{ color: 'var(--color-foreground)' }}
-          >
-            <div className="w-5 h-0.5 mb-1" style={{ backgroundColor: 'currentColor' }} />
-            <div className="w-5 h-0.5 mb-1" style={{ backgroundColor: 'currentColor' }} />
-            <div className="w-5 h-0.5" style={{ backgroundColor: 'currentColor' }} />
-          </button>
-        </div>
-
-        {/* Mobile menu */}
-        {menuOpen && (
-          <div className="md:hidden border-t px-4 py-3 flex flex-col gap-2" style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-card)' }}>
-            {navItems.map(item => (
-              <Link
-                key={item.to}
-                to={item.to}
-                onClick={() => setMenuOpen(false)}
-                className="px-3 py-2 rounded-lg text-sm font-600"
-                style={{
-                  color: location.pathname === item.to ? 'var(--color-primary)' : 'var(--color-foreground)',
-                  backgroundColor: location.pathname === item.to ? 'var(--color-secondary)' : 'transparent',
-                }}
-              >
-                {item.icon} {item.label}
-              </Link>
-            ))}
+          {/* Mobile top controls */}
+          <div className="flex md:hidden items-center gap-2">
             <button
               type="button"
               onClick={() => setTheme((current) => (current === 'light' ? 'dark' : 'light'))}
-              className="flex items-center justify-between gap-2 rounded-full border px-3 py-2 text-sm font-700 transition-all duration-300"
+              className="flex h-9 w-9 items-center justify-center rounded-full border text-sm shadow-sm active:scale-95 transition-transform"
               style={{
                 backgroundColor: theme === 'dark' ? '#1f2937' : '#f3f4f6',
                 borderColor: theme === 'dark' ? 'rgba(255,255,255,0.12)' : 'rgba(15,23,42,0.08)',
-                color: theme === 'dark' ? '#f9fafb' : '#111827',
+                color: '#f59e0b',
+              }}
+              aria-label="Cambiar tema"
+            >
+              {theme === 'dark' ? '☀' : '☾'}
+            </button>
+
+            <button
+              className="p-2 rounded-lg active:scale-95 transition-transform"
+              onClick={() => setMenuOpen(!menuOpen)}
+              style={{ color: 'var(--color-foreground)' }}
+              aria-label="Opciones secundarias"
+            >
+              <div className="w-5 h-0.5 mb-1" style={{ backgroundColor: 'currentColor' }} />
+              <div className="w-5 h-0.5 mb-1" style={{ backgroundColor: 'currentColor' }} />
+              <div className="w-5 h-0.5" style={{ backgroundColor: 'currentColor' }} />
+            </button>
+          </div>
+        </div>
+
+        {/* Mobile secondary dropdown */}
+        {menuOpen && (
+          <div
+            className="md:hidden border-t px-4 py-3 flex flex-col gap-2 shadow-lg"
+            style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-card)' }}
+          >
+            <Link
+              to="/about"
+              onClick={() => setMenuOpen(false)}
+              className="px-3 py-2.5 rounded-lg text-sm font-600"
+              style={{
+                color: location.pathname === '/about' ? 'var(--color-primary)' : 'var(--color-foreground)',
+                backgroundColor: location.pathname === '/about' ? 'var(--color-secondary)' : 'transparent',
               }}
             >
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-white text-[11px] shadow-sm" style={{ color: '#f59e0b' }}>
-                {theme === 'dark' ? '☀' : '☾'}
-              </span>
-              <span>{theme === 'dark' ? 'Modo claro' : 'Modo oscuro'}</span>
-            </button>
-            {!isLoading && isAuthenticated ? (
-              <>
-                <Link
-                  to={isInstitution ? '/shelter-dashboard' : '/profile'}
-                  onClick={() => setMenuOpen(false)}
-                  className="px-3 py-2 rounded-lg text-sm font-700 text-white text-center"
-                  style={{ backgroundColor: 'var(--color-primary)' }}
-                >
-                  {user?.avatar} {isInstitution ? 'Mi refugio' : 'Mi perfil'}
-                </Link>
-                <button
-                  onClick={handleSignOut}
-                  className="px-3 py-2 rounded-lg text-sm font-600 text-center"
-                  style={{ color: 'var(--color-muted-foreground)' }}
-                >
-                  Cerrar sesión
-                </button>
-              </>
-            ) : !isLoading ? (
-              <Link
-                to="/login"
-                onClick={() => setMenuOpen(false)}
-                className="px-3 py-2 rounded-lg text-sm font-700 text-white text-center"
-                style={{ backgroundColor: 'var(--color-primary)' }}
+              ℹ️ Nosotros
+            </Link>
+            <Link
+              to="/support"
+              onClick={() => setMenuOpen(false)}
+              className="px-3 py-2.5 rounded-lg text-sm font-600"
+              style={{
+                color: location.pathname === '/support' ? 'var(--color-primary)' : 'var(--color-foreground)',
+                backgroundColor: location.pathname === '/support' ? 'var(--color-secondary)' : 'transparent',
+              }}
+            >
+              💬 Soporte y Ayuda
+            </Link>
+            {!isLoading && isAuthenticated && (
+              <button
+                onClick={handleSignOut}
+                className="mt-1 px-3 py-2.5 rounded-lg text-sm font-600 text-left border-t"
+                style={{ color: 'var(--color-destructive)', borderColor: 'var(--color-border)' }}
               >
-                Iniciar sesión
-              </Link>
-            ) : null}
+                🚪 Cerrar sesión
+              </button>
+            )}
           </div>
         )}
       </header>
@@ -212,9 +239,54 @@ export default function AppLayout() {
         <Outlet />
       </main>
 
-      <footer className="border-t py-6 text-center text-sm" style={{ borderColor: 'var(--color-border)', color: 'var(--color-muted-foreground)' }}>
+      <footer
+        className="border-t py-6 text-center text-sm"
+        style={{ borderColor: 'var(--color-border)', color: 'var(--color-muted-foreground)' }}
+      >
         <p>© 2026 Search Animal · Conectando mascotas con sus familias 🐾</p>
       </footer>
+
+      {/* Mobile Bottom Tab Bar */}
+      <nav
+        className="md:hidden fixed bottom-0 left-0 right-0 z-50 border-t backdrop-blur-md"
+        style={{
+          backgroundColor: theme === 'dark' ? 'rgba(31, 41, 55, 0.95)' : 'rgba(255, 255, 255, 0.95)',
+          borderColor: 'var(--color-border)',
+          paddingBottom: 'env(safe-area-inset-bottom)',
+        }}
+        aria-label="Navegación móvil"
+      >
+        <div className="grid grid-cols-5 h-16">
+          {mobileTabItems.map((tab) => {
+            const isActive =
+              tab.to === '/' || tab.to === '/inicio'
+                ? location.pathname === '/' || location.pathname === '/inicio'
+                : location.pathname === tab.to;
+
+            return (
+              <Link
+                key={tab.label}
+                to={tab.to}
+                onClick={() => setMenuOpen(false)}
+                className="flex flex-col items-center justify-center gap-0.5 text-[11px] font-600 transition-transform active:scale-90"
+                style={{
+                  color: isActive ? 'var(--color-primary)' : 'var(--color-muted-foreground)',
+                }}
+              >
+                <span
+                  className="text-lg leading-none px-3 py-1 rounded-full transition-colors"
+                  style={{
+                    backgroundColor: isActive ? 'var(--color-secondary)' : 'transparent',
+                  }}
+                >
+                  {tab.icon}
+                </span>
+                <span>{tab.label}</span>
+              </Link>
+            );
+          })}
+        </div>
+      </nav>
     </div>
   );
 }

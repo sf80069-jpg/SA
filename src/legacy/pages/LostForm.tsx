@@ -8,6 +8,35 @@ const species = ['Perro', 'Gato', 'Conejo', 'Ave', 'Roedor', 'Reptil', 'Otro'];
 const sizes = ['Pequeño (< 5 kg)', 'Mediano (5–20 kg)', 'Grande (> 20 kg)'];
 const genders = ['Macho', 'Hembra', 'Desconocido'];
 
+async function compressImageToDataUrl(file: File, maxDimension = 1200): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Formato de imagen no válido.'));
+      img.onload = () => {
+        const scale = Math.min(1, maxDimension / Math.max(img.width, img.height));
+        const width = Math.round(img.width * scale);
+        const height = Math.round(img.height * scale);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(String(reader.result ?? ''));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = String(reader.result ?? '');
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function LostForm() {
   const [form, setForm] = useState({
     name: '', species: '', breed: '', size: '', gender: '',
@@ -16,31 +45,75 @@ export default function LostForm() {
   const [zoneName, setZoneName] = useState('Buenos Aires, Argentina');
   const [location, setLocation] = useState({ x: 52, y: 52 });
   const [photo, setPhoto] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState<string | null>(null);
   const [result, setResult] = useState<{ success: boolean; message: string } | null>(null);
   const [isMapReady, setIsMapReady] = useState(false);
+  const [isLocating, setIsLocating] = useState(false);
   const [mapError, setMapError] = useState<string | null>(null);
+
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
+  const mapInstanceRef = useRef<import('leaflet').Map | null>(null);
+  const markerInstanceRef = useRef<import('leaflet').CircleMarker | null>(null);
   const geocodeTimeoutRef = useRef<number | null>(null);
+
   const [isPending, startTransition] = useTransition();
   const router = useRouter();
 
+  const updatePointOnMap = (lat: number, lng: number, zoom?: number) => {
+    setLocation(mapCoordinatesToPercent(lat, lng));
+    setMapError(null);
+
+    markerInstanceRef.current?.setLatLng([lat, lng]);
+    if (zoom && mapInstanceRef.current) {
+      mapInstanceRef.current.setView([lat, lng], zoom);
+    }
+
+    if (geocodeTimeoutRef.current !== null) {
+      window.clearTimeout(geocodeTimeoutRef.current);
+    }
+
+    geocodeTimeoutRef.current = window.setTimeout(async () => {
+      try {
+        const query = new URLSearchParams({
+          format: 'jsonv2',
+          lat: String(lat),
+          lon: String(lng),
+          zoom: '16',
+          addressdetails: '1',
+          'accept-language': 'es',
+        });
+        const response = await fetch(`https://nominatim.openstreetmap.org/reverse?${query}`);
+        if (!response.ok) throw new Error('No se pudo consultar la dirección.');
+        const data = await response.json();
+        const address = data.address || {};
+        const zone =
+          address.suburb ||
+          address.neighbourhood ||
+          address.city_district ||
+          address.city ||
+          data.display_name;
+        if (zone) setZoneName(zone);
+      } catch {
+        setMapError('No se pudo identificar el barrio. Podés escribirlo en el campo de ubicación.');
+      }
+    }, 900);
+  };
+
   useEffect(() => {
     let disposed = false;
-    let map: import('leaflet').Map | null = null;
-    let marker: import('leaflet').CircleMarker | null = null;
 
     const initializeMap = async () => {
       const L = await import('leaflet');
       const mapRoot = mapContainerRef.current;
       if (disposed || !mapRoot) return;
 
-      map = L.map(mapRoot, { zoomControl: true }).setView([-34.6037, -58.3816], 12);
+      const map = L.map(mapRoot, { zoomControl: true }).setView([-34.6037, -58.3816], 12);
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+        attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
         maxZoom: 19,
       }).addTo(map);
 
-      marker = L.circleMarker([-34.6037, -58.3816], {
+      const marker = L.circleMarker([-34.6037, -58.3816], {
         radius: 9,
         color: '#ffffff',
         weight: 3,
@@ -48,35 +121,11 @@ export default function LostForm() {
         fillOpacity: 1,
       }).addTo(map);
 
+      mapInstanceRef.current = map;
+      markerInstanceRef.current = marker;
+
       map.on('click', ({ latlng }) => {
-        marker?.setLatLng(latlng);
-        setLocation(mapCoordinatesToPercent(latlng.lat, latlng.lng));
-        setMapError(null);
-
-        if (geocodeTimeoutRef.current !== null) {
-          window.clearTimeout(geocodeTimeoutRef.current);
-        }
-
-        geocodeTimeoutRef.current = window.setTimeout(async () => {
-          try {
-            const query = new URLSearchParams({
-              format: 'jsonv2',
-              lat: String(latlng.lat),
-              lon: String(latlng.lng),
-              zoom: '16',
-              addressdetails: '1',
-              'accept-language': 'es',
-            });
-            const response = await fetch(`https://nominatim.openstreetmap.org/reverse?${query}`);
-            if (!response.ok) throw new Error('No se pudo consultar la dirección.');
-            const result = await response.json();
-            const address = result.address || {};
-            const zone = address.suburb || address.neighbourhood || address.city_district || address.city || result.display_name;
-            if (zone) setZoneName(zone);
-          } catch {
-            setMapError('No se pudo identificar el barrio. Podés escribirlo en el campo de ubicación.');
-          }
-        }, 1100);
+        updatePointOnMap(latlng.lat, latlng.lng);
       });
 
       setIsMapReady(true);
@@ -89,19 +138,50 @@ export default function LostForm() {
     return () => {
       disposed = true;
       if (geocodeTimeoutRef.current !== null) window.clearTimeout(geocodeTimeoutRef.current);
-      map?.remove();
+      mapInstanceRef.current?.remove();
     };
   }, []);
+
+  const handleUseCurrentGps = () => {
+    if (!navigator.geolocation) {
+      setMapError('Tu navegador no soporta geolocalización. Tocá directamente en el mapa.');
+      return;
+    }
+
+    setIsLocating(true);
+    setMapError(null);
+
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        setIsLocating(false);
+        updatePointOnMap(pos.coords.latitude, pos.coords.longitude, 16);
+      },
+      () => {
+        setIsLocating(false);
+        setMapError('No pudimos acceder a tu GPS. Activá los permisos o tocá el punto en el mapa.');
+      },
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  };
+
+  const handlePhotoSelect = (file?: File) => {
+    if (!file) return;
+    setPhoto(file);
+    setPhotoPreview(URL.createObjectURL(file));
+  };
 
   const publish = async () => {
     setResult(null);
     startTransition(async () => {
-      const photoData = photo ? await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result ?? ''));
-        reader.onerror = () => reject(new Error('No se pudo procesar la foto.'));
-        reader.readAsDataURL(photo);
-      }) : undefined;
+      let photoData: string | undefined;
+      if (photo) {
+        try {
+          photoData = await compressImageToDataUrl(photo);
+        } catch {
+          setResult({ success: false, message: 'No se pudo procesar la foto seleccionada.' });
+          return;
+        }
+      }
 
       const response = await createPublicationAction({
         breed: form.breed,
@@ -118,11 +198,13 @@ export default function LostForm() {
         type: 'lost',
         zoneName,
       });
+
       if (!response.ok) {
         setResult({ success: false, message: response.error });
         return;
       }
-      setResult({ success: true, message: '¡Publicación exitosa! Tu búsqueda ya aparece en tu actividad.' });
+
+      setResult({ success: true, message: '¡Publicación exitosa! Tu búsqueda ya aparece en el mapa y en tu perfil.' });
       setForm({
         name: '', species: '', breed: '', size: '', gender: '',
         characteristics: '', hiddenClue: '', radius: 2,
@@ -130,6 +212,7 @@ export default function LostForm() {
       setZoneName('Buenos Aires, Argentina');
       setLocation({ x: 52, y: 52 });
       setPhoto(null);
+      setPhotoPreview(null);
       router.refresh();
       window.scrollTo({ top: 0, behavior: 'smooth' });
     });
@@ -140,7 +223,7 @@ export default function LostForm() {
   const selectClass = `${inputClass} cursor-pointer`;
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-10">
+    <div className="max-w-3xl mx-auto px-4 py-8 md:py-10">
       <div className="mb-7">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-700 mb-3 text-white" style={{ backgroundColor: '#EF4444' }}>
           🔍 MASCOTA PERDIDA
@@ -158,9 +241,10 @@ export default function LostForm() {
         >
           <p className="font-700">{result.message}</p>
           {result.success && (
-            <Link to="/profile" className="mt-2 inline-block text-sm font-700 underline">
-              Ver en Mis publicaciones →
-            </Link>
+            <div className="mt-2 flex gap-4 text-sm font-700 underline">
+              <Link to="/location">Ver en el mapa →</Link>
+              <Link to="/profile">Mis publicaciones →</Link>
+            </div>
           )}
         </div>
       )}
@@ -171,7 +255,7 @@ export default function LostForm() {
           <p className="text-xs font-700 uppercase tracking-wider mb-4" style={{ color: 'var(--color-muted-foreground)' }}>Datos del animal</p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-600 mb-1.5">Nombre de la mascota</label>
+              <label className="block text-sm font-600 mb-1.5">Nombre de la mascota *</label>
               <p className="mb-2 text-[11px] leading-5" style={{ color: 'var(--color-muted-foreground)' }}>Es el nombre que responde la mascota.</p>
               <input autoComplete="off" value={form.name} onChange={e => setForm((prev) => ({ ...prev, name: e.target.value }))} className={inputClass} style={inputStyle} placeholder="Luna" />
             </div>
@@ -223,21 +307,69 @@ export default function LostForm() {
         {/* Section: Photo */}
         <div>
           <p className="text-xs font-700 uppercase tracking-wider mb-3" style={{ color: 'var(--color-muted-foreground)' }}>Fotografía</p>
-          <label
-            className="flex flex-col items-center gap-2 border-2 border-dashed rounded-2xl p-6 cursor-pointer hover:border-red-400 transition-all"
-            style={{ borderColor: photo ? '#EF4444' : 'var(--color-border)', backgroundColor: photo ? '#FEF2F2' : 'transparent' }}
-          >
-            <input type="file" accept="image/jpeg,image/jpg,image/png" className="hidden" onChange={e => e.target.files?.[0] && setPhoto(e.target.files[0])} />
-            <div className="text-3xl">{photo ? '✅' : '📷'}</div>
-            <div className="text-sm font-600">{photo ? photo.name : 'Adjuntar foto de la mascota (JPG)'}</div>
-            <div className="text-xs" style={{ color: 'var(--color-muted-foreground)' }}>Una foto clara ayuda mucho al reconocimiento</div>
-          </label>
+
+          {photoPreview && (
+            <div className="mb-3 relative overflow-hidden rounded-2xl border" style={{ borderColor: '#EF4444' }}>
+              <img src={photoPreview} alt="Vista previa" className="w-full max-h-60 object-cover" />
+              <button
+                type="button"
+                onClick={() => { setPhoto(null); setPhotoPreview(null); }}
+                className="absolute top-2 right-2 rounded-full bg-black/70 px-3 py-1 text-xs font-600 text-white"
+              >
+                ✕ Quitar
+              </button>
+            </div>
+          )}
+
+          <div className="grid grid-cols-2 gap-3">
+            <label
+              className="flex flex-col items-center justify-center gap-1.5 border-2 border-dashed rounded-2xl p-4 cursor-pointer hover:border-red-400 transition-all text-center active:scale-95"
+              style={{ borderColor: 'var(--color-border)' }}
+            >
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="hidden"
+                onChange={e => handlePhotoSelect(e.target.files?.[0])}
+              />
+              <span className="text-2xl">📸</span>
+              <span className="text-xs font-700">Sacar foto</span>
+            </label>
+
+            <label
+              className="flex flex-col items-center justify-center gap-1.5 border-2 border-dashed rounded-2xl p-4 cursor-pointer hover:border-red-400 transition-all text-center active:scale-95"
+              style={{ borderColor: 'var(--color-border)' }}
+            >
+              <input
+                type="file"
+                accept="image/*"
+                className="hidden"
+                onChange={e => handlePhotoSelect(e.target.files?.[0])}
+              />
+              <span className="text-2xl">🖼️</span>
+              <span className="text-xs font-700">Elegir de galería</span>
+            </label>
+          </div>
         </div>
 
         {/* Section: Geolocation */}
         <div>
-          <p className="text-xs font-700 uppercase tracking-wider mb-3" style={{ color: 'var(--color-muted-foreground)' }}>Zona de búsqueda</p>
-          <label className="block text-sm font-600 mb-1.5">Ubicación aproximada</label>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <p className="text-xs font-700 uppercase tracking-wider" style={{ color: 'var(--color-muted-foreground)' }}>Zona donde se perdió</p>
+            <button
+              type="button"
+              onClick={handleUseCurrentGps}
+              disabled={isLocating}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-700 text-white shadow-sm active:scale-95 transition-transform"
+              style={{ backgroundColor: '#EF4444' }}
+            >
+              <span>📍</span>
+              <span>{isLocating ? 'Obteniendo GPS…' : 'Usar mi GPS actual'}</span>
+            </button>
+          </div>
+
+          <label className="block text-sm font-600 mb-1.5">Ubicación aproximada *</label>
           <input
             value={zoneName}
             onChange={e => setZoneName(e.target.value)}
@@ -246,8 +378,12 @@ export default function LostForm() {
             placeholder="Palermo, CABA"
             autoComplete="off"
           />
+          <p className="text-[11px] mt-1" style={{ color: 'var(--color-muted-foreground)' }}>
+            Tocá cualquier punto en el mapa para marcar dónde la viste por última vez.
+          </p>
+
           {mapError && (
-            <p className="mt-2 text-xs text-amber-700">{mapError}</p>
+            <p className="mt-2 text-xs text-amber-600 font-600">{mapError}</p>
           )}
 
           <div className="relative mt-3 overflow-hidden rounded-xl border" style={{ height: '220px', borderColor: 'var(--color-border)' }}>
@@ -271,7 +407,7 @@ export default function LostForm() {
         <div>
           <p className="text-xs font-700 uppercase tracking-wider mb-3" style={{ color: 'var(--color-muted-foreground)' }}>Seguridad</p>
           <div className="p-4 rounded-xl border" style={{ borderColor: '#FDE68A', backgroundColor: '#FFFBEB' }}>
-            <label className="block text-sm font-600 mb-1.5">🔒 Dato oculto de verificación</label>
+            <label className="block text-sm font-600 mb-1.5" style={{ color: '#78350F' }}>🔒 Dato oculto de verificación</label>
             <input
               value={form.hiddenClue}
               onChange={e => setForm((prev) => ({ ...prev, hiddenClue: e.target.value }))}
@@ -290,10 +426,10 @@ export default function LostForm() {
           type="button"
           onClick={publish}
           disabled={isPending}
-          className="w-full py-3 rounded-xl font-700 text-white transition-all hover:opacity-90"
+          className="w-full py-3.5 rounded-xl font-700 text-white transition-all hover:opacity-90 active:scale-[0.99]"
           style={{ backgroundColor: '#EF4444' }}
         >
-          {isPending ? 'Publicando…' : '🔍 Publicar búsqueda'}
+          {isPending ? 'Publicando búsqueda…' : '🔍 Publicar búsqueda'}
         </button>
       </div>
     </div>
