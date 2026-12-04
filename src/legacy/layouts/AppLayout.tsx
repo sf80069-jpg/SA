@@ -168,7 +168,6 @@ export default function AppLayout() {
 
           {/* Mobile top controls */}
           <div className="flex md:hidden items-center gap-2">
-            <InstallAppButton variant="compact" />
             <button
               type="button"
               onClick={() => setTheme((current) => (current === 'light' ? 'dark' : 'light'))}
