@@ -1,7 +1,7 @@
 const team = [
-  { name: 'Jonatan Figueroa', role: 'Fundador & CEO', avatar: '👨‍💼' },
+  { name: 'Jonatan Figueroa', role: 'PM', avatar: '👨‍💼' },
   { name: 'Priscila Rojas', role: 'Tech Lead', avatar: '👩‍💻' },
-  { name: 'Santiago Higa', role: 'Comunidad', avatar: '🧑‍🤝‍🧑' },
+  { name: 'Santiago Higa', role: 'QA Tester', avatar: '🧑‍🤝‍🧑' },
 ];
 
 export default function About() {
