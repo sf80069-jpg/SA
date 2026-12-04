@@ -168,7 +168,7 @@ export default function AppLayout() {
 
           {/* Mobile top controls */}
           <div className="flex md:hidden items-center gap-2">
-            <InstallAppButton compact />
+            <InstallAppButton variant="compact" />
             <button
               type="button"
               onClick={() => setTheme((current) => (current === 'light' ? 'dark' : 'light'))}
@@ -241,6 +241,9 @@ export default function AppLayout() {
       <main id="content" className="flex-1">
         <Outlet />
       </main>
+
+      {/* Banner interactivo de instalación al final de la interfaz */}
+      <InstallAppButton variant="banner" />
 
       <footer
         className="border-t py-6 text-center text-sm"
