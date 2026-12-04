@@ -4,22 +4,24 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Search Animal",
     short_name: "SearchAnimal",
-    description: "Plataforma inteligente de búsqueda y reencuentro de mascotas perdidas",
+    description: "Plataforma comunitaria para reunir mascotas perdidas y encontradas",
     start_url: "/",
     display: "standalone",
-    background_color: "#ffffff",
-    theme_color: "#1A5276",
+    background_color: "#FFFBF5",
+    theme_color: "#F97316",
     orientation: "portrait",
     icons: [
       {
-        src: "/icon-192x192.png",
+        src: "/logo.png",
         sizes: "192x192",
         type: "image/png",
+        purpose: "any",
       },
       {
-        src: "/icon-512x512.png",
+        src: "/logo.png",
         sizes: "512x512",
         type: "image/png",
+        purpose: "maskable",
       },
     ],
   }

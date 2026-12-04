@@ -1,6 +1,7 @@
 import { Outlet, Link, useLocation, useNavigate } from 'react-router';
 import { useEffect, useState } from 'react';
 import { useAuth } from '../auth/AuthContext';
+import InstallAppButton from '../components/InstallAppButton';
 
 const navItems = [
   { to: '/lost', label: 'Perdí', icon: '🔍' },
@@ -167,6 +168,7 @@ export default function AppLayout() {
 
           {/* Mobile top controls */}
           <div className="flex md:hidden items-center gap-2">
+            <InstallAppButton compact />
             <button
               type="button"
               onClick={() => setTheme((current) => (current === 'light' ? 'dark' : 'light'))}
@@ -200,6 +202,7 @@ export default function AppLayout() {
             className="md:hidden border-t px-4 py-3 flex flex-col gap-2 shadow-lg"
             style={{ borderColor: 'var(--color-border)', backgroundColor: 'var(--color-card)' }}
           >
+            <InstallAppButton />
             <Link
               to="/about"
               onClick={() => setMenuOpen(false)}
